@@ -1,0 +1,140 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Roles del sistema
+enum Role {
+  ADMIN      // Administrador - gestiona equipos y aprueba solicitudes
+  USER       // Usuario Solicitante - crea solicitudes de préstamo
+  DIRECTOR   // Director - visualiza reportes
+}
+
+// Estados de una solicitud de préstamo
+enum SolicitudStatus {
+  PENDIENTE    // Esperando aprobación
+  APROBADA     // Aprobada por administrador
+  RECHAZADA    // Rechazada por administrador
+  ENTREGADO    // Equipo entregado al usuario
+  DEVUELTO     // Equipo devuelto correctamente
+  CANCELADA    // Cancelada por el usuario
+}
+
+// Estados de un equipo
+enum EquipoStatus {
+  DISPONIBLE     // Disponible para préstamo
+  PRESTADO       // En préstamo activo
+  MANTENIMIENTO  // En mantenimiento
+  BAJA          // Dado de baja
+}
+
+// Tabla de usuarios
+model Usuario {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String   // Hash de la contraseña
+  nombre    String
+  apellido  String
+  telefono  String?
+  role      Role     @default(USER)
+  activo    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relaciones
+  solicitudes     Solicitud[]      @relation("UsuarioSolicitudes")
+  solicitudesAprob Solicitud[]     @relation("AdministradorAprobaciones")
+  devoluciones    Devolucion[]
+
+  @@map("usuarios")
+}
+
+// Tabla de equipos audiovisuales
+model Equipo {
+  id            String        @id @default(cuid())
+  codigo        String        @unique  // Código identificador del equipo
+  nombre        String
+  descripcion   String?
+  categoria     String        // Proyector, Cámara, Micrófono, etc.
+  marca         String?
+  modelo        String?
+  numeroSerie   String?
+  estado        EquipoStatus  @default(DISPONIBLE)
+  imagen        String?       // URL de la imagen
+  ubicacion     String?       // Ubicación física del equipo
+  observaciones String?
+  activo        Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  // Relaciones
+  solicitudes   Solicitud[]
+  devoluciones  Devolucion[]
+
+  @@map("equipos")
+}
+
+// Tabla de solicitudes de préstamo
+model Solicitud {
+  id              String          @id @default(cuid())
+  codigo          String          @unique  // Código único de solicitud
+  fechaInicio     DateTime
+  fechaFin        DateTime
+  fechaDevolucion DateTime?       // Fecha real de devolución
+  estado          SolicitudStatus @default(PENDIENTE)
+  motivo          String
+  observaciones   String?
+  motivoRechazo   String?
+  
+  // Fechas de control
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  // Relaciones
+  usuarioId       String
+  usuario         Usuario         @relation("UsuarioSolicitudes", fields: [usuarioId], references: [id])
+  
+  equipoId        String
+  equipo          Equipo          @relation(fields: [equipoId], references: [id])
+  
+  aprobadoPorId   String?
+  aprobadoPor     Usuario?        @relation("AdministradorAprobaciones", fields: [aprobadoPorId], references: [id])
+  fechaAprobacion DateTime?
+  
+  devolucion      Devolucion?
+
+  @@index([usuarioId])
+  @@index([equipoId])
+  @@index([estado])
+  @@index([fechaInicio])
+  @@map("solicitudes")
+}
+
+// Tabla de devoluciones
+model Devolucion {
+  id              String   @id @default(cuid())
+  fechaDevolucion DateTime @default(now())
+  estadoEquipo    String   // Bueno, Regular, Malo, Dañado
+  observaciones   String?
+  
+  // Relaciones
+  solicitudId     String   @unique
+  solicitud       Solicitud @relation(fields: [solicitudId], references: [id])
+  
+  equipoId        String
+  equipo          Equipo   @relation(fields: [equipoId], references: [id])
+  
+  recibidoPorId   String
+  recibidoPor     Usuario  @relation(fields: [recibidoPorId], references: [id])
+
+  @@index([solicitudId])
+  @@index([fechaDevolucion])
+  @@map("devoluciones")
+}
