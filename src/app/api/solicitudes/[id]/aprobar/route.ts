@@ -8,13 +8,9 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const userOrError = await requireAdmin();
-
-  if (userOrError instanceof Response) {
-    return userOrError;
-  }
-
-  const admin = userOrError;
+  const authResult = await requireAdmin();
+if (!authResult.success) return NextResponse.json({ error: authResult.error }, { status: authResult.statusCode ?? 401 });
+const admin = authResult.user!;
   const { id } = await params;
 
   try {

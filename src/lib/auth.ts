@@ -151,7 +151,57 @@ export function hasRequiredRole(
   if (!session) return false;
   return allowedRoles.includes(session.role);
 }
+/**
+ * Verifica que el usuario autenticado sea administrador
+ * Para uso en API Routes sin pasar el request directamente
+ */
+export async function requireAdmin(): Promise<AuthCheckResult> {
+  try {
+    const { cookies } = await import('next/headers');
+    const cookieStore = await cookies();
+    const sessionCookie = cookieStore.get('session');
 
+    let session: SessionData | null = null;
+
+    // Try Authorization header first
+    const { headers } = await import('next/headers');
+    const headersList = await headers();
+    const authHeader = headersList.get('authorization');
+
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      session = decodeSessionToken(authHeader.substring(7));
+    }
+
+    if (!session && sessionCookie) {
+      session = decodeSessionToken(sessionCookie.value);
+    }
+
+    if (!session) {
+      return { success: false, error: 'No autenticado', statusCode: 401 };
+    }
+
+    const user = await db.usuario.findUnique({
+      where: { id: session.id },
+      select: { id: true, email: true, nombre: true, apellido: true, role: true, activo: true },
+    });
+
+    if (!user || !user.activo) {
+      return { success: false, error: 'Usuario no encontrado o inactivo', statusCode: 401 };
+    }
+
+    if (user.role !== 'ADMIN') {
+      return { success: false, error: 'Se requieren permisos de administrador', statusCode: 403 };
+    }
+
+    return {
+      success: true,
+      user: { id: user.id, email: user.email, role: user.role, nombre: user.nombre, apellido: user.apellido },
+    };
+  } catch (error) {
+    console.error('Error in requireAdmin:', error);
+    return { success: false, error: 'Error de autenticación', statusCode: 500 };
+  }
+}
 /**
  * Verifica si el usuario es administrador
  */
